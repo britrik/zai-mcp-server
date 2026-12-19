@@ -155,8 +155,9 @@ available and the plan allows the trial before spending credits. Use only
 the public queries below. Record no credentials, response bodies, account
 details or error text.
 
-Once a week for four weeks, run each query through both `zai_search` and
-`webSearchPrime` using each tool's advertised arguments. Send identical query
+Number the four weeks 1–4 starting with the first week of the trial. Each
+week run every query through custom search (`zai_search`) and official search
+(`webSearchPrime`) using each tool's advertised arguments. Send identical query
 text, leave filters unset and score only the first three results. Run the two
 calls back to back. In odd weeks start with custom search for Q1 and Q3 and
 official search for Q2 and Q4. Reverse the order in even weeks. This gives
@@ -171,8 +172,9 @@ official search for Q2 and Q4. Reverse the order in even weeks. This gives
 
 Copy one row per attempt. Time from submission to the complete tool response
 or timeout, using the same timeout for both tools. Record the target's first
-rank (1–3) or `miss`. For a timeout, tool error or empty result record the
-outcome and a miss. Use `unknown` for unreported charges, including on errors.
+rank (1–3) or `miss` if absent from the top three. For a timeout, tool error
+or empty result record the outcome and a miss. Use `unknown` for unreported
+charges, including on errors.
 
 | Week | ID | Tool | Order | Outcome | Rank | Elapsed ms | Credits |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -180,7 +182,8 @@ outcome and a miss. Use `unknown` for unreported charges, including on errors.
 
 For each tool report hits and nonempty successes as fractions of attempts,
 median latency for nonempty successes, and observed credits with the count
-of unknown charges. Flag missing pairs separately. Check whether hosted
+of unknown charges. Report median latency as `N/A` when there are no nonempty
+successes. Flag missing pairs separately. Check whether hosted
 processing and retention are acceptable for the intended public workload.
 If the tools search different collections, record that limitation. This
 trial tests public documentation discovery only. It cannot establish parity
