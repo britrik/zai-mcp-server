@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test, { beforeEach } from 'node:test';
 import handler, { config } from './netlify/functions/mcp.js';
 
@@ -34,6 +35,17 @@ function request({ method = 'POST', authorization = `Bearer ${token}`, body } = 
     }) : undefined,
   });
 }
+
+test('HTTP transport uses Node Web Crypto when the global is absent', () => {
+  // Simulate Node 18 without changing the test runner's global environment.
+  execFileSync(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import { webcrypto } from 'node:crypto';
+    delete globalThis.crypto;
+    await import('./netlify/functions/mcp.js');
+    assert.equal(globalThis.crypto, webcrypto);
+  `], { cwd: new URL('.', import.meta.url), stdio: 'pipe' });
+});
 
 test('Functions v2 config maps /mcp', () => {
   assert.equal(config.path, '/mcp');
