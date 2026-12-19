@@ -89,8 +89,8 @@ Custom chat and summarization remain available.
 - `ZAI_MAX_TOKENS`: Default max tokens (default: 4000)
 - `ZAI_TEMPERATURE`: Default temperature (default: 0.7)
 - `ZAI_DISABLE_CUSTOM_SEARCH`: Set to exactly `true` to omit `zai_search` from
-  tool discovery and reject calls with guidance to use the official `webSearchPrime`
-  server. Defaults to off; restart the server (or redeploy Netlify) after changing it.
+  tool discovery and reject calls with guidance to use the official `web_search_prime`
+  tool. Defaults to off; restart the server (or redeploy Netlify) after changing it.
 
 ## Integration with Poke
 
