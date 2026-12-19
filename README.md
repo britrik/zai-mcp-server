@@ -4,7 +4,7 @@ A Model Context Protocol (MCP) server that integrates with z.ai API, designed fo
 
 ## Recommended setup
 
-Start with the [official MCP servers](docs/official-mcp-servers.md) for public web search, page reading, GitHub research and vision. For public search use `web_search_prime` with `search_query`. The custom search upstream returned HTTP 404 during the December 2026 check. Its availability and relevance remain unverified.
+Start with the [official MCP servers](docs/official-mcp-servers.md) for public web search, page reading, GitHub research and vision. For public search use `web_search_prime` with `search_query`. The [December 2026 check](docs/official-mcp-servers.md#search-comparison-worksheet) confirmed HTTP 404 on the custom search upstream at `/v1/search`. That request returned no results to compare for relevance.
 
 Existing clients using `zai_chat` or `zai_summarize` still need this custom service. See the [retirement checklist](docs/official-mcp-servers.md#retirement-checklist) before changing a client or removing a server.
 
@@ -14,7 +14,7 @@ Existing clients using `zai_chat` or `zai_summarize` still need this custom serv
 - **Search**: Legacy integration with an unresolved upstream error
 - **Summarization**: Text summarization with customizable styles
 - **Netlify Ready**: Authenticated, stateless Streamable HTTP deployment
-- **Production Ready**: Error handling, validation, and environment configuration
+- **Operations**: Error handling, validation, and environment configuration
 
 ## Custom service setup
 
