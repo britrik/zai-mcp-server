@@ -131,6 +131,9 @@ Review the reported states before rollout.
 
 ## Rollout
 
+Use the [search comparison worksheet](#search-comparison-worksheet) to record
+the trial. Keep the completed worksheet outside the repository.
+
 1. Keep custom search enabled and run official search alongside it for about
    **one month**. Compare relevance, reliability, latency, privacy suitability
    and credit consumption using non-sensitive queries.
@@ -144,6 +147,44 @@ Review the reported states before rollout.
 The custom Netlify endpoint uses stateless Streamable HTTP and requires its own
 `MCP_AUTH_TOKEN` bearer token (see the README). The official remote services are
 configured independently and use Coding Plan API keys instead.
+
+## Search comparison worksheet
+
+Use a clean client session with no project context. Confirm both tools are
+available and the plan allows the trial before spending credits. Use only
+the public queries below. Record no credentials, response bodies, account
+details or error text.
+
+Once a week for four weeks, run each query through both `zai_search` and
+`webSearchPrime` using each tool's advertised arguments. Send identical query
+text, leave filters unset and score only the first three results. Run the two
+calls back to back. In odd weeks start with custom search for Q1 and Q3 and
+official search for Q2 and Q4. Reverse the order in even weeks. This gives
+16 pairs and 32 planned tool calls. Avoid automatic retries.
+
+| ID | Query text | Target page |
+| --- | --- | --- |
+| Q1 | Python argparse add_argument nargs | Python documentation for argparse covering nargs |
+| Q2 | MDN fetch API Response.ok | MDN reference for Response.ok |
+| Q3 | PostgreSQL CREATE INDEX CONCURRENTLY | PostgreSQL CREATE INDEX reference covering concurrent builds |
+| Q4 | Kubernetes Deployment rolling update strategy | Kubernetes Deployments guide covering RollingUpdate |
+
+Copy one row per attempt. Time from submission to the complete tool response
+or timeout, using the same timeout for both tools. Record the target's first
+rank (1–3) or `miss`. For a timeout, tool error or empty result record the
+outcome and a miss. Use `unknown` for unreported charges, including on errors.
+
+| Week | ID | Tool | Order | Outcome | Rank | Elapsed ms | Credits |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | |
+
+For each tool report hits and nonempty successes as fractions of attempts,
+median latency for nonempty successes, and observed credits with the count
+of unknown charges. Flag missing pairs separately. Check whether hosted
+processing and retention are acceptable for the intended public workload.
+If the tools search different collections, record that limitation. This
+trial tests public documentation discovery only. It cannot establish parity
+for a private index or authorize retiring the custom tool.
 
 ## Sources
 
