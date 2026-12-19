@@ -100,6 +100,35 @@ use your client's secure configuration mechanism.
   Local vision transport does not mean offline inference: selected images/video
   content are sent to Z.ai for analysis.
 
+## Check the configuration offline
+
+From this repository, pass a Claude Code-style JSON file with a top-level
+`mcpServers` map to the checker. It reads standard input only. It never starts
+a configured command or sends data to a provider.
+
+```sh
+node check-official.js < .mcp.json
+```
+
+In PowerShell use `Get-Content -Raw .mcp.json | node check-official.js`.
+
+The output contains only four fixed service names and their states.
+
+- `configured` means the entry matches the documented template. The checker
+  cannot confirm authentication, plan access or tool availability.
+- `disabled` means the entry has `disabled: true`.
+- `invalid` means a recognized entry differs from the template. The example
+  placeholders above and unexpanded variable references produce this result.
+  Keep secrets in your client's credential manager.
+- `missing` means no exact URL or pinned vision launch matched. Alternate
+  versions, aliases behind a proxy, query strings and project scopes are
+  outside this check.
+
+For duplicates, configured wins over invalid, then disabled, then missing.
+Exit code 1 indicates an invalid aggregate state. Code 2 indicates unreadable
+input or a missing server map. Code 0 allows absent or disabled services.
+Review the reported states before rollout.
+
 ## Rollout
 
 1. Keep custom search enabled and run official search alongside it for about
