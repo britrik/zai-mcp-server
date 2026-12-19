@@ -51,12 +51,12 @@ test('true rejects stale custom search calls before API configuration or request
   assert.equal(result.isError, true);
   assert.deepEqual(result.content, [{
     type: 'text',
-    text: 'Error: Custom zai_search is disabled. Use the official webSearchPrime server instead.',
+    text: 'Error: Custom zai_search is disabled. Use the official web_search_prime tool instead.',
   }]);
 });
 
 test('true rejects custom search even with empty arguments', async (t) => {
   const result = await request(t, 'true', 'tools/call', { name: 'zai_search' });
   assert.equal(result.isError, true);
-  assert.match(result.content[0].text, /official webSearchPrime server/);
+  assert.match(result.content[0].text, /official web_search_prime tool/);
 });

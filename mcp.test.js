@@ -127,7 +127,7 @@ test('HTTP requests observe the current custom search flag', async () => {
   } }));
   const result = (await rejected.json()).result;
   assert.equal(result.isError, true);
-  assert.match(result.content[0].text, /official webSearchPrime/);
+  assert.match(result.content[0].text, /official web_search_prime/);
   delete process.env.ZAI_DISABLE_CUSTOM_SEARCH;
   const restored = await handler(request());
   assert.equal((await restored.json()).result.tools.length, 3);

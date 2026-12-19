@@ -200,7 +200,7 @@ export function createMCPServer() {
       const { name, arguments: args } = request.params;
 
       if (disableCustomSearch && name === 'zai_search') {
-        throw new Error('Custom zai_search is disabled. Use the official webSearchPrime server instead.');
+        throw new Error('Custom zai_search is disabled. Use the official web_search_prime tool instead.');
       }
 
       validateConfig();

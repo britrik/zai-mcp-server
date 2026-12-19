@@ -7,7 +7,7 @@ Custom tools are not being retired yet.
 
 | Server | Tools | Endpoint / launch |
 | --- | --- | --- |
-| Web Search | `webSearchPrime` | `https://api.z.ai/api/mcp/web_search_prime/mcp` |
+| Web Search | `web_search_prime` | `https://api.z.ai/api/mcp/web_search_prime/mcp` |
 | Web Reader | `webReader` | `https://api.z.ai/api/mcp/web_reader/mcp` |
 | Zread | `search_doc`, `get_repo_structure`, `read_file` | `https://api.z.ai/api/mcp/zread/mcp` |
 | Local vision | See below | `npx -y @z_ai/mcp-server@0.1.6` |
@@ -26,6 +26,11 @@ The published vision package **0.1.6** registers these tools:
 The official vision documentation instead calls the last two `image_analysis`
 and `video_analysis`. Use the actual tool names exposed by your installed version;
 the names above were checked against the published 0.1.6 package.
+
+For Web Search, confirm the name in `tools/list` before calling it. The
+official server advertised `web_search_prime` with required argument
+`search_query` during the December 2026 preflight. A client may add a
+namespace. The custom tool instead accepts `query`.
 
 ## Client configuration
 
@@ -76,7 +81,7 @@ use your client's secure configuration mechanism.
 
 | Custom tool | Official equivalent | Compatibility |
 | --- | --- | --- |
-| `zai_search` | `webSearchPrime` | Functional web-search equivalent, not drop-in: tool name, arguments and results differ; custom search describes semantic indexed search. |
+| `zai_search` | `web_search_prime` | Functional web-search equivalent, not drop-in: tool name, arguments and results differ; custom search describes semantic indexed search. |
 | `zai_chat` | Not covered | No generic text-chat tool in these official MCP servers. |
 | `zai_summarize` | Not covered | No arbitrary-text summarization tool; `webReader` retrieves pages rather than replacing summarization. |
 
@@ -139,7 +144,7 @@ the trial. Keep the completed worksheet outside the repository.
    and credit consumption using non-sensitive queries.
 2. Optionally set `ZAI_DISABLE_CUSTOM_SEARCH=true` on the custom server and
    restart/redeploy to hide `zai_search` and reject stale calls with guidance
-   toward official `webSearchPrime`. It defaults to off; unset it or set it to
+   toward official `web_search_prime`. It defaults to off; unset it or set it to
    `false` and restart/redeploy to restore custom search.
 3. Use the worksheet alongside a separate review of private-index needs
    before deciding whether to retire `zai_search`. Keep private data offline.
@@ -170,8 +175,13 @@ ranks. Discovery alone cannot verify the response format.
 | Q3 | PostgreSQL CREATE INDEX CONCURRENTLY | [CREATE INDEX](https://www.postgresql.org/docs/current/sql-createindex.html) |
 | Q4 | Kubernetes Deployment rolling update strategy | [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) |
 
+The December 2026 preflight found the Q1 target through official search.
+The custom upstream route `/v1/search` returned HTTP 404. Keep the paired
+trial on hold until both tools pass preflight. A failed request cannot
+establish comparative relevance.
+
 Number weeks 1–4 from the first trial week. Each week run each query through
-custom search (`zai_search`) and official search (`webSearchPrime`) back to
+custom search (`zai_search`) and official search (`web_search_prime`) back to
 back. Use identical text, default result counts, no filters and the same
 client timeout. In odd weeks start with custom for Q1 and Q3 and official
 for Q2 and Q4. Reverse the order in even weeks. Allow for 2 preflight calls
