@@ -158,8 +158,9 @@ details or error text.
 
 Use direct tool calls in a supported client. Before week 1, try Q1 once per
 tool and require at least one result from each. If either fails, stop and
-check access and response format. Custom search also reports an absent
-`results` field as empty. Discovery alone cannot verify the response format.
+check access and response format. Only an empty `results` array counts as
+an empty custom search. Record a missing or malformed list as `error`.
+Discovery alone cannot verify the response format.
 
 | ID | Query text | Target page |
 | --- | --- | --- |

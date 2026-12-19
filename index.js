@@ -80,6 +80,18 @@ async function makeZaiRequest(endpoint, data) {
 }
 
 /**
+ * Reject malformed hits before formatting a partial or misleading ranked list.
+ * @param {unknown} hit Upstream search result.
+ * @returns {boolean} Whether the result has usable text and no malformed display fields.
+ */
+function isSearchHit(hit) {
+  if (!hit || typeof hit !== 'object' || Array.isArray(hit)) return false;
+  const fields = [hit.title, hit.snippet, hit.content, hit.url];
+  return fields.every((value) => value == null || typeof value === 'string') &&
+    fields.some((value) => value?.trim());
+}
+
+/**
  * Creates and configures the MCP server
  * 
  * @returns {Server} Configured MCP server instance
@@ -222,17 +234,21 @@ export function createMCPServer() {
         case 'zai_search': {
           const { query, limit = 10, filters = {} } = args;
 
-          const response = await makeZaiRequest('/v1/search', {
-            query,
-            limit,
-            filters,
-          });
-
-          const results = response.results || [];
+          let response;
+          try {
+            response = await makeZaiRequest('/v1/search', { query, limit, filters });
+          } catch {
+            // Upstream error bodies and parser diagnostics can contain private data.
+            throw new Error('Search request failed');
+          }
+          const results = response?.results;
+          if (!Array.isArray(results) || !results.every(isSearchHit)) {
+            throw new Error('Invalid search response');
+          }
           const formattedResults = results
             .map((result, index) => 
               `${index + 1}. ${result.title || 'Untitled'}\n` +
-              `   ${result.snippet || result.content || ''}\n` +
+              `   ${result.snippet?.trim() ? result.snippet : result.content || ''}\n` +
               `   URL: ${result.url || 'N/A'}\n`
             )
             .join('\n');
