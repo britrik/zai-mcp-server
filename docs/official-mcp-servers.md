@@ -131,6 +131,9 @@ Review the reported states before rollout.
 
 ## Rollout
 
+Use the [search comparison worksheet](#search-comparison-worksheet) to record
+the trial. Keep the completed worksheet outside the repository.
+
 1. Keep custom search enabled and run official search alongside it for about
    **one month**. Compare relevance, reliability, latency, privacy suitability
    and credit consumption using non-sensitive queries.
@@ -138,12 +141,65 @@ Review the reported states before rollout.
    restart/redeploy to hide `zai_search` and reject stale calls with guidance
    toward official `webSearchPrime`. It defaults to off; unset it or set it to
    `false` and restart/redeploy to restore custom search.
-3. After the comparison, decide whether to retire `zai_search` in a separate
-   change. Keep `zai_chat` and `zai_summarize` until replacements are evaluated.
+3. Use the worksheet alongside a separate review of private-index needs
+   before deciding whether to retire `zai_search`. Keep private data offline.
+   Keep `zai_chat` and `zai_summarize` until replacements are evaluated.
 
 The custom Netlify endpoint uses stateless Streamable HTTP and requires its own
 `MCP_AUTH_TOKEN` bearer token (see the README). The official remote services are
 configured independently and use Coding Plan API keys instead.
+
+## Search comparison worksheet
+
+Use a clean client session with no project context. Confirm both tools are
+available and the plan allows the trial before spending credits. Use only
+the public queries below. Record no credentials, response bodies, account
+details or error text.
+
+Use direct tool calls in a supported client. Before week 1, try Q1 once per
+tool and require at least one result from each. If either fails, stop and
+check access and response format. Custom search also reports an absent
+`results` field as empty. Discovery alone cannot verify the response format.
+
+| ID | Query text | Target page |
+| --- | --- | --- |
+| Q1 | Python argparse add_argument nargs | [argparse](https://docs.python.org/3/library/argparse.html) |
+| Q2 | MDN fetch API Response.ok | [Response.ok](https://developer.mozilla.org/en-US/docs/Web/API/Response/ok) |
+| Q3 | PostgreSQL CREATE INDEX CONCURRENTLY | [CREATE INDEX](https://www.postgresql.org/docs/current/sql-createindex.html) |
+| Q4 | Kubernetes Deployment rolling update strategy | [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) |
+
+Number weeks 1–4 from the first trial week. Each week run each query through
+custom search (`zai_search`) and official search (`webSearchPrime`) back to
+back. Use identical text, default result counts, no filters and the same
+client timeout. In odd weeks start with custom for Q1 and Q3 and official
+for Q2 and Q4. Reverse the order in even weeks. Allow for 2 preflight calls
+plus 16 measured pairs (32 calls). Disable retries. Record any extra calls
+separately with preflight costs and never substitute them for a planned call.
+
+| Week | ID | Tool | Order | Outcome | Rank | Elapsed ms | Charge and unit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Q1 | zai_search | 1 | success | miss | 450 | unknown |
+
+The example row is fictional. Replace it with one row per measured attempt.
+
+- Order is 1 or 2 within the pair. Time from tool dispatch to the complete
+  response or timeout, excluding model inference.
+- Use `success` for a nonempty response, `empty` for no results, `timeout` for
+  a client timeout, `platform` for a confirmed hosting failure (including a
+  function cutoff), or `error` for any other failure. Avoid guessing the cause.
+- A hit is the first matching rank (1–3). Compare the linked host and path,
+  ignoring fragments, query strings, trailing slashes and locale or version
+  segments. Record `miss` for every other attempt, including failures.
+- Use the applicable provider's per-call usage record and its displayed unit.
+  Enter `unknown` if the charge cannot be attributed. Never substitute a list
+  price or compare custom API billing numerically with Coding Plan credits.
+
+Per tool, report hits and successes divided by measured attempts, median
+elapsed time for successes only (`N/A` if none), observed charges by unit
+and count of unknown charges. Flag each week/ID missing either tool's row.
+Check whether hosted processing and retention suit the public workload.
+The two services may search different collections. Public documentation
+discovery does not establish private-index parity.
 
 ## Sources
 
