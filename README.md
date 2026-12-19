@@ -6,7 +6,9 @@ A Model Context Protocol (MCP) server that integrates with z.ai API, designed fo
 
 Start with the [official MCP servers](docs/official-mcp-servers.md) for public web search, page reading, GitHub research and vision. For public search use `web_search_prime` with `search_query`. The [December 2026 check](docs/official-mcp-servers.md#search-comparison-worksheet) confirmed HTTP 404 on the custom search upstream at `/v1/search`. That request returned no results to compare for relevance.
 
-Existing clients using `zai_chat` or `zai_summarize` still need this custom service. See the [retirement checklist](docs/official-mcp-servers.md#retirement-checklist) before changing a client or removing a server.
+The official MCP tools lack equivalents for `zai_chat` and `zai_summarize`. Keep existing client configurations intact while checking the [retirement checklist](docs/official-mcp-servers.md#retirement-checklist).
+
+**Check the upstream contract before relying on legacy chat or summaries.** Both tools append `/v1/chat/completions` to `ZAI_BASE_URL` and default to `claude-3-sonnet-20240229`. The [standard Z.ai Chat Completion API](https://docs.z.ai/api-reference/llm/chat-completion) documents `/api/paas/v4/chat/completions` and GLM models. Changing the base URL alone leaves the hardcoded suffix in place. An existing compatible gateway may handle these requests. Successful MCP discovery alone cannot confirm that it does.
 
 ## Custom service features
 
