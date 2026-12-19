@@ -2,15 +2,21 @@
 
 A Model Context Protocol (MCP) server that integrates with z.ai API, designed for easy deployment on Netlify.
 
-## Features
+## Recommended setup
+
+Start with the [official MCP servers](docs/official-mcp-servers.md) for public web search, page reading, GitHub research and vision. For public search use `web_search_prime` with `search_query`. The [December 2026 check](docs/official-mcp-servers.md#search-comparison-worksheet) confirmed HTTP 404 on the custom search upstream at `/v1/search`. That request returned no results to compare for relevance.
+
+Existing clients using `zai_chat` or `zai_summarize` still need this custom service. See the [retirement checklist](docs/official-mcp-servers.md#retirement-checklist) before changing a client or removing a server.
+
+## Custom service features
 
 - **Chat Completion**: Conversational AI with z.ai's models
-- **Search**: Semantic search capabilities using z.ai
+- **Search**: Legacy integration with an unresolved upstream error
 - **Summarization**: Text summarization with customizable styles
 - **Netlify Ready**: Authenticated, stateless Streamable HTTP deployment
-- **Production Ready**: Error handling, validation, and environment configuration
+- **Operations**: Error handling, validation, and environment configuration
 
-## Quick Start
+## Custom service setup
 
 ### 1. Deploy to Netlify
 
@@ -70,13 +76,6 @@ Summarize text using z.ai.
 - `style`: Summary style (bullets/paragraph/technical)
 
 ## Configuration
-
-### Official Z.ai MCP servers
-
-Run the official Web Search, Web Reader, Zread and vision servers alongside
-the custom tools. See [Official MCP servers](docs/official-mcp-servers.md)
-for configuration, coverage, privacy requirements and the month-long search rollout.
-Custom chat and summarization remain available.
 
 ### Environment Variables
 

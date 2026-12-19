@@ -1,7 +1,6 @@
 # Official Z.ai MCP servers
 
-Adopt the official servers alongside this custom server (oss-radar #37).
-Custom tools are not being retired yet.
+Prefer the official servers for new clients using the capabilities listed below (oss-radar #37). Keep existing custom chat and summarization clients available.
 
 ## Services and tools
 
@@ -134,25 +133,15 @@ Exit code 1 indicates an invalid aggregate state. Code 2 indicates unreadable
 input or a missing server map. Code 0 allows absent or disabled services.
 Review the reported states before rollout.
 
-## Rollout
+## Retirement checklist
 
-Use the [search comparison worksheet](#search-comparison-worksheet) to record
-the trial. Keep the completed worksheet outside the repository.
+1. Inventory client configurations, hub registrations and scheduled jobs. Record each owner, tool name and last verified use. Exclude credentials, request bodies and private query text. An empty local inventory cannot establish that a hosted endpoint is unused.
+2. For public search, migrate the argument from `query` to `search_query` and check result parsing against a saved public fixture. Confirm that no private-index workflow depends on the old behavior. Never route private material to a public search provider.
+3. Keep `zai_chat` and `zai_summarize` available until each consumer has a tested replacement or its owner confirms retirement. Web Reader retrieves pages. It cannot replace arbitrary-text summarization.
+4. Retain the custom endpoint and its existing authentication settings. Keep a rollback copy of each client configuration in its original secure store. Restore it if a client loses required functionality. Restoring a client cannot fix the upstream 404.
+5. Obtain separate approval before changing the deployed service. A staged retirement can hide search by setting `ZAI_DISABLE_CUSTOM_SEARCH=true` and restarting the service. Revert the flag and restart to restore discovery. Retire the endpoint only after the owner inventory and usage review show no remaining dependencies.
 
-1. Keep custom search enabled and run official search alongside it for about
-   **one month**. Compare relevance, reliability, latency, privacy suitability
-   and credit consumption using non-sensitive queries.
-2. Optionally set `ZAI_DISABLE_CUSTOM_SEARCH=true` on the custom server and
-   restart/redeploy to hide `zai_search` and reject stale calls with guidance
-   toward official `web_search_prime`. It defaults to off; unset it or set it to
-   `false` and restart/redeploy to restore custom search.
-3. Use the worksheet alongside a separate review of private-index needs
-   before deciding whether to retire `zai_search`. Keep private data offline.
-   Keep `zai_chat` and `zai_summarize` until replacements are evaluated.
-
-The custom Netlify endpoint uses stateless Streamable HTTP and requires its own
-`MCP_AUTH_TOKEN` bearer token (see the README). The official remote services are
-configured independently and use Coding Plan API keys instead.
+The custom Netlify endpoint uses its own `MCP_AUTH_TOKEN`. Official remote services use separate Coding Plan credentials. Never reuse one token for the other.
 
 ## Search comparison worksheet
 
