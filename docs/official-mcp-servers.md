@@ -84,6 +84,30 @@ use your client's secure configuration mechanism.
 | `zai_chat` | Not covered | No generic text-chat tool in these official MCP servers. |
 | `zai_summarize` | Not covered | No arbitrary-text summarization tool; `webReader` retrieves pages rather than replacing summarization. |
 
+## Migrating a public search client
+
+Check the [supported tools list](https://docs.z.ai/devpack/tool/others) and
+[usage policy](https://docs.z.ai/devpack/usage-policy) before adding a hub.
+The plan is subscriber-only. Never share a personal Coding Plan key through
+a multi-user hub. If the hub's eligibility is unclear, leave it unchanged
+and use a supported personal client such as Claude Code.
+
+For a public query, the MCP `tools/call` parameters for the tool seen in
+discovery look like this.
+
+```json
+{
+  "name": "web_search_prime",
+  "arguments": { "search_query": "MDN fetch API Response.ok" }
+}
+```
+
+Use the name and input schema from the client's own discovery response.
+Do not copy custom `limit` or `filters` fields blindly. If they restrict
+the search to a particular collection, preserve the original workflow until
+you can enforce the same restriction. Keep private queries out of public
+search even when a filter is available.
+
 ## Access, cost and privacy
 
 - These MCP services are **GLM Coding Plan only**, available across plan tiers.
