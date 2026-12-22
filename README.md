@@ -122,6 +122,14 @@ The server runs using stdio transport for local MCP client connections:
 npm start
 ```
 
+### Local security checks
+
+`npm run scan:public` requires Linux x86_64 with bash, Git, Node.js, curl,
+`sha256sum`, GNU tar and standard POSIX utilities. It downloads Gitleaks 8.30.1
+and verifies its pinned SHA-256 before scanning. On other platforms, run the
+scan in CI or a Linux x86_64 container; the script fails closed rather than
+pretending to scan.
+
 ### Testing with MCP Inspector
 
 You can test the server locally using the MCP Inspector tool:

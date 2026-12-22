@@ -1,6 +1,11 @@
 [build]
-  command = "npm install"
+  command = "npm ci --ignore-scripts --no-audit --no-fund"
   functions = "netlify/functions"
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NPM_FLAGS = "--ignore-scripts --no-audit --no-fund"
 
 [functions]
   node_bundler = "esbuild"
