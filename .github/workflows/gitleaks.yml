@@ -1,8 +1,15 @@
-# Secret scanning with Gitleaks via britrik's shared workflow (oss-radar #9).
+# Temporary adoption workflow for the CI-safety prerequisite.
+#
+# The first PR must report the required gitleaks / Secret scan check before
+# main contains a pull_request_target gate. The pull_request path below runs
+# only for that adoption rollout. The follow-up commit on
+# chore/ci-safety-prerequisite removes this path and leaves the trusted
+# pull_request_target workflow in .agents/gitleaks-final.yml.
 name: Secret scan
 
 on:
   pull_request:
+  pull_request_target:
   push:
     branches: [main]
   schedule:
@@ -13,11 +20,86 @@ permissions:
   contents: read
 
 concurrency:
-  # Only PR runs are superseded. Push, schedule and dispatch runs get their own
-  # group per commit, so no push range and no full-history scan is ever dropped.
-  group: gitleaks-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: gitleaks-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
 
 jobs:
   gitleaks:
-    uses: britrik/shared-workflows/.github/workflows/gitleaks.yml@main
+    name: gitleaks / Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the adoption pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node for the adoption scan
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Run the adoption scan
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITLEAKS_CACHE_DIR: ${{ runner.temp }}/gitleaks-bootstrap-cache
+        run: bash scripts/gitleaks-scan.sh public
+
+      - name: Check out the trusted revision
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the pull request head as data
+        if: github.event_name == 'pull_request_target'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+          # This head is data only: trusted base scripts never execute PR code
+          # or lifecycle scripts from this checkout.
+          allow-unsafe-pr-checkout: true
+
+      - name: Set up Node for trusted scans
+        if: github.event_name != 'pull_request'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Scan the pull request with trusted base scripts
+        if: github.event_name == 'pull_request_target'
+        working-directory: pr
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITLEAKS_CONFIG_PATH: ${{ github.workspace }}/trusted/.gitleaks.toml
+          GITLEAKS_IGNORE_PATH: ${{ github.workspace }}/trusted/.gitleaksignore
+          GITLEAKS_CACHE_DIR: ${{ runner.temp }}/gitleaks-cache
+        run: bash ../trusted/scripts/gitleaks-scan.sh public
+
+      - name: Scan the push range with current scripts
+        if: github.event_name == 'push'
+        working-directory: trusted
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
+          GITLEAKS_CACHE_DIR: ${{ runner.temp }}/gitleaks-cache
+        run: bash scripts/gitleaks-scan.sh public
+
+      - name: Scan full history
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: trusted
+        env:
+          GITLEAKS_CACHE_DIR: ${{ runner.temp }}/gitleaks-cache
+        run: bash scripts/gitleaks-scan.sh full

@@ -1,21 +1,25 @@
-# Gitleaks config for britrik repos (oss-radar #9).
-# Extends the built-in ruleset; only allowlists things that can never hold a live secret.
-# A confirmed false positive in a specific commit goes in .gitleaksignore (by fingerprint), not here.
-title = "britrik gitleaks config"
-minVersion = "8.25.0"
+# Public-build Gitleaks policy.
+#
+# The pinned base config is the Gitleaks 8.30.1 default ruleset with the
+# global path allowlist removed. Text files are scanned regardless of path,
+# including package-lock.json, other lockfiles, SVGs, JavaScript and go.sum.
+# Binary/archive formats that Gitleaks cannot inspect are rejected by
+# scripts/check-archives.sh instead of being silently exempted.
+title = "public-build gitleaks config"
+minVersion = "v8.30.1"
 
 [extend]
-useDefault = true
+path = ".gitleaks-base.toml"
 
 [[allowlists]]
-description = "Binary assets (never credentials). Lockfiles stay scanned: registry URLs in them can carry tokens."
-paths = [
-  '''\.(png|jpe?g|gif|webp|ico|bmp|woff2?|ttf|otf|eot|mp3|mp4|wav|pdf|zip)$''',
+description = "Exact known non-secret placeholders and test values"
+regexTarget = "secret"
+regexes = [
+  '''^(your_zai_api_key_here|replace_with_a_strong_random_token|dummy-test-credential-123|local-test-token)$''',
 ]
 
 [[allowlists]]
-description = "Obvious placeholder values"
-regexTarget = "secret"
-regexes = [
-  '''(?i)^(your[-_ ]?(api[-_ ]?)?(key|token|secret)[-_a-z]*|replace[-_]?me|changeme|placeholder|example[-_a-z]*|dummy[-_a-z]*|x{8,}|\*{8,}|<[^>]+>)$''',
+description = "Pinned rule examples inside the Gitleaks base config; integrity is tested separately"
+paths = [
+  '''^\.gitleaks-base\.toml$''',
 ]
