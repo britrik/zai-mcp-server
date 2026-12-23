@@ -60,6 +60,10 @@ async function seedOfflineCache(cache) {
     const marker = 'node_modules/';
     const name = entryPath.slice(entryPath.lastIndexOf(marker) + marker.length);
     const packageDir = path.join(repoRoot, ...entryPath.split('/'));
+    // npm does not install platform-specific optional packages on other
+    // targets, so their tarballs are not in the local cache. They are not
+    // needed by the consumer install; required packages must still resolve.
+    if (entry.optional && !existsSync(packageDir)) continue;
     let manifest = { name, version: entry.version };
     const manifestPath = path.join(packageDir, 'package.json');
     if (existsSync(manifestPath)) {
@@ -137,6 +141,8 @@ test('packed tarball preserves the Node 18-compatible Hono resolution for consum
     execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }),
   );
   assert.equal(publishedManifest.dependencies['@hono/node-server'], '^1.19.20');
+  assert.equal(publishedManifest.name, 'private-model-gateway');
+  assert.equal(publishedManifest.version, '2.0.0');
   assert.equal(publishedManifest.engines.node, '>=18.14.1');
   assert.equal(publishedManifest.overrides, undefined);
 
@@ -173,5 +179,14 @@ test('packed tarball preserves the Node 18-compatible Hono resolution for consum
   const versions = installedHonoVersions(consumer);
   assert.ok(versions.length > 0, '@hono/node-server was not installed');
   assert.deepEqual(versions, ['1.19.20']);
+  execFileSync(process.execPath, [
+    '--input-type=module',
+    '--eval',
+    "const module = await import('private-model-gateway'); if (typeof module.createMCPServer !== 'function') throw new Error('missing runtime export');",
+  ], {
+    cwd: consumer,
+    encoding: 'utf8',
+    env: { ...process.env, npm_config_loglevel: 'error' },
+  });
   console.log(`consumer runtime: Node ${process.versions.node}; @hono/node-server ${versions.join(', ')}`);
 });

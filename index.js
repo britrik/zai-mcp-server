@@ -2,10 +2,10 @@
 
 /**
  * z.ai MCP Server
- * 
- * A Model Context Protocol server that integrates with z.ai API,
- * providing chat completion, search, and summarization capabilities.
- * 
+ *
+ * Provider-neutral Model Context Protocol server for Z.ai and
+ * deployment-configured OpenAI-compatible chat/summarization endpoints.
+ *
  * @author Richard Hewitt
  * @license MIT
  */
@@ -14,294 +14,114 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
+  ErrorCode,
   ListToolsRequestSchema,
+  McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import fetch from 'node-fetch';
 import dotenv from 'dotenv';
+import fetch from 'node-fetch';
+import {
+  isZaiToolAliasEnabled,
+  loadConfig,
+  loadProviderProfile,
+} from './config.js';
+import { toSafeError, toolNotFound } from './errors.js';
+import metadata from './metadata.cjs';
+import { getProviderAdapter } from './providers.js';
+import {
+  classifyToolName,
+  listTools,
+  searchMigrationResult,
+  toolErrorResult,
+  toolTextResult,
+  validateAndBuildOperation,
+} from './tools.js';
+import { executeCompletion } from './upstream.js';
 
-// Load environment variables
-dotenv.config();
-
-/**
- * Configuration from environment variables
- */
-const CONFIG = {
-  apiKey: process.env.ZAI_API_KEY,
-  baseUrl: process.env.ZAI_BASE_URL || 'https://api.z.ai',
-  model: process.env.ZAI_MODEL || 'claude-3-sonnet-20240229',
-  maxTokens: parseInt(process.env.ZAI_MAX_TOKENS || '4000', 10),
-  temperature: parseFloat(process.env.ZAI_TEMPERATURE || '0.7'),
-};
-
-/**
- * Validates that required configuration is present
- * @throws {Error} If API key is missing
- */
-function validateConfig() {
-  if (!CONFIG.apiKey) {
-    throw new Error('ZAI_API_KEY environment variable is required');
-  }
+function capabilityProfileFrom(profile) {
+  return {
+    provider: profile.provider,
+    maxOutputTokens: profile.maxOutputTokens,
+    providerMaxOutputTokens: profile.providerMaxOutputTokens,
+    temperature: {
+      supported: profile.temperature.supported,
+      min: profile.temperature.min,
+      max: profile.temperature.max,
+      value: profile.temperature.value,
+      explicit: profile.temperature.explicit,
+    },
+  };
 }
 
 /**
- * Makes an authenticated request to z.ai API
- * 
- * @param {string} endpoint - API endpoint path
- * @param {Object} data - Request payload
- * @returns {Promise<Object>} API response
- * @throws {Error} If API request fails
+ * Create an MCP server. Environment values are resolved per request; no
+ * provider credential, model, or URL is required at startup.
+ *
+ * @param {Object} [options]
+ * @param {Object} [options.env] Environment object reference.
+ * @param {Function} [options.fetchImpl] Upstream fetch implementation.
+ * @param {Object} [options.logger] Logger with an error method.
+ * @param {Function} [options.adapterFor] Static adapter lookup seam.
+ * @returns {Server} Configured MCP server instance.
  */
-async function makeZaiRequest(endpoint, data) {
-  const url = `${CONFIG.baseUrl}${endpoint}`;
-  
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${CONFIG.apiKey}`,
-        'User-Agent': 'zai-mcp-server/1.0.0',
-      },
-      body: JSON.stringify(data),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`z.ai API error (${response.status}): ${errorText}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    if (error.message.includes('z.ai API error')) {
-      throw error;
-    }
-    throw new Error(`Failed to connect to z.ai API: ${error.message}`);
-  }
-}
-
-/**
- * Reject malformed hits before formatting a partial or misleading ranked list.
- * @param {unknown} hit Upstream search result.
- * @returns {boolean} Whether the result has usable text and no malformed display fields.
- */
-function isSearchHit(hit) {
-  if (!hit || typeof hit !== 'object' || Array.isArray(hit)) return false;
-  const fields = [hit.title, hit.snippet, hit.content, hit.url];
-  return fields.every((value) => value == null || typeof value === 'string') &&
-    fields.some((value) => value?.trim());
-}
-
-/**
- * Creates and configures the MCP server
- * 
- * @returns {Server} Configured MCP server instance
- */
-export function createMCPServer() {
-  const disableCustomSearch = process.env.ZAI_DISABLE_CUSTOM_SEARCH === 'true';
+export function createMCPServer({
+  env = process.env,
+  fetchImpl = fetch,
+  logger = console,
+  adapterFor = getProviderAdapter,
+} = {}) {
   const server = new Server(
     {
-      name: 'zai-mcp-server',
-      version: '1.0.0',
+      name: metadata.name,
+      version: metadata.version,
     },
     {
       capabilities: {
         tools: {},
       },
-    }
+    },
   );
 
-  /**
-   * Handler for listing available tools
-   */
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    return {
-      tools: [
-        {
-          name: 'zai_chat',
-          description: 'Send messages to z.ai chat API for AI-powered responses. Supports multi-turn conversations with context.',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              message: {
-                type: 'string',
-                description: 'The message to send to z.ai chat',
-              },
-              system_prompt: {
-                type: 'string',
-                description: 'Optional system prompt to set context for the conversation',
-              },
-              max_tokens: {
-                type: 'number',
-                description: 'Maximum tokens in the response (default: 4000)',
-              },
-              temperature: {
-                type: 'number',
-                description: 'Sampling temperature 0-1 (default: 0.7)',
-              },
-            },
-            required: ['message'],
-          },
-        },
-        {
-          name: 'zai_search',
-          description: 'Search using z.ai search capabilities. Performs semantic search across indexed content.',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              query: {
-                type: 'string',
-                description: 'Search query string',
-              },
-              limit: {
-                type: 'number',
-                description: 'Maximum number of results to return (default: 10)',
-              },
-              filters: {
-                type: 'object',
-                description: 'Optional filters to apply to search results',
-              },
-            },
-            required: ['query'],
-          },
-        },
-        {
-          name: 'zai_summarize',
-          description: 'Summarize text using z.ai. Creates concise summaries of long-form content.',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              text: {
-                type: 'string',
-                description: 'Text to summarize',
-              },
-              length: {
-                type: 'string',
-                enum: ['short', 'medium', 'long'],
-                description: 'Desired summary length (default: medium)',
-              },
-              style: {
-                type: 'string',
-                enum: ['bullets', 'paragraph', 'technical'],
-                description: 'Summary style format (default: paragraph)',
-              },
-            },
-            required: ['text'],
-          },
-        },
-      ].filter((tool) => !disableCustomSearch || tool.name !== 'zai_search'),
-    };
+    try {
+      const profile = loadProviderProfile(env);
+      const adapter = adapterFor(profile.provider);
+      for (const warning of profile.warnings) {
+        logger.error(warning);
+      }
+      const capabilities = adapter.capabilities(capabilityProfileFrom(profile));
+      return { tools: listTools(capabilities) };
+    } catch (error) {
+      const safe = toSafeError(error);
+      throw new McpError(
+        ErrorCode.InternalError,
+        `Error [${safe.code}]: ${safe.message}`,
+      );
+    }
   });
 
-  /**
-   * Handler for tool execution
-   */
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
       const { name, arguments: args } = request.params;
+      const classification = classifyToolName(name, isZaiToolAliasEnabled(env));
 
-      if (disableCustomSearch && name === 'zai_search') {
-        throw new Error('Custom zai_search is disabled. Use the official web_search_prime tool instead.');
+      if (classification.kind === 'search') {
+        return searchMigrationResult();
+      }
+      if (classification.kind === 'unknown') {
+        return toolErrorResult(toolNotFound());
       }
 
-      validateConfig();
-
-      switch (name) {
-        case 'zai_chat': {
-          const { message, system_prompt, max_tokens, temperature } = args;
-          
-          const messages = [
-            ...(system_prompt ? [{ role: 'system', content: system_prompt }] : []),
-            { role: 'user', content: message },
-          ];
-
-          const response = await makeZaiRequest('/v1/chat/completions', {
-            model: CONFIG.model,
-            messages,
-            max_tokens: max_tokens || CONFIG.maxTokens,
-            temperature: temperature !== undefined ? temperature : CONFIG.temperature,
-          });
-
-          return {
-            content: [
-              {
-                type: 'text',
-                text: response.choices?.[0]?.message?.content || 'No response from z.ai',
-              },
-            ],
-          };
-        }
-
-        case 'zai_search': {
-          const { query, limit = 10, filters = {} } = args;
-
-          let response;
-          try {
-            response = await makeZaiRequest('/v1/search', { query, limit, filters });
-          } catch {
-            // Upstream error bodies and parser diagnostics can contain private data.
-            throw new Error('Search request failed');
-          }
-          const results = response?.results;
-          if (!Array.isArray(results) || !results.every(isSearchHit)) {
-            throw new Error('Invalid search response');
-          }
-          const formattedResults = results
-            .map((result, index) => 
-              `${index + 1}. ${result.title || 'Untitled'}\n` +
-              `   ${result.snippet?.trim() ? result.snippet : result.content || ''}\n` +
-              `   URL: ${result.url || 'N/A'}\n`
-            )
-            .join('\n');
-
-          return {
-            content: [
-              {
-                type: 'text',
-                text: formattedResults || 'No results found',
-              },
-            ],
-          };
-        }
-
-        case 'zai_summarize': {
-          const { text, length = 'medium', style = 'paragraph' } = args;
-
-          const systemPrompt = `You are a summarization assistant. Create a ${length} summary in ${style} format.`;
-          const userPrompt = `Please summarize the following text:\n\n${text}`;
-
-          const response = await makeZaiRequest('/v1/chat/completions', {
-            model: CONFIG.model,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-            max_tokens: CONFIG.maxTokens,
-            temperature: 0.5,
-          });
-
-          return {
-            content: [
-              {
-                type: 'text',
-                text: response.choices?.[0]?.message?.content || 'Failed to generate summary',
-              },
-            ],
-          };
-        }
-
-        default:
-          throw new Error(`Unknown tool: ${name}`);
+      const config = loadConfig(env);
+      for (const warning of config.warnings) {
+        logger.error(warning);
       }
+      const adapter = adapterFor(config.provider);
+      const operation = validateAndBuildOperation(classification.canonicalName, args, config);
+      const text = await executeCompletion({ config, adapter, operation, fetchImpl });
+      return toolTextResult(text);
     } catch (error) {
-      return {
-        content: [
-          {
-            type: 'text',
-            text: `Error: ${error.message}`,
-          },
-        ],
-        isError: true,
-      };
+      return toolErrorResult(error);
     }
   });
 
@@ -309,25 +129,23 @@ export function createMCPServer() {
 }
 
 /**
- * Main function to start the MCP server
+ * Start the stdio server. Provider configuration is deliberately not
+ * validated here; individual tool calls resolve it after classification.
  */
 async function main() {
   try {
-    validateConfig();
-    
-    const server = createMCPServer();
+    dotenv.config();
+    const server = createMCPServer({ env: process.env, fetchImpl: fetch, logger: console });
     const transport = new StdioServerTransport();
-    
     await server.connect(transport);
-    
     console.error('z.ai MCP Server running on stdio');
   } catch (error) {
-    console.error('Failed to start server:', error.message);
+    const safe = toSafeError(error);
+    console.error(`Failed to start server: ${safe.code}: ${safe.message}`);
     process.exit(1);
   }
 }
 
-// Start the server if this file is run directly
 if (import.meta.url === `file://${process.argv[1]}`) {
   main();
 }

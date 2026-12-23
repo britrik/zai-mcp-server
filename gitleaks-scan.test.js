@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync, rmSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, rmSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const repoRoot = path.dirname(fileURLToPath(import.meta.url));
 const scanner = path.join(repoRoot, 'scripts', 'gitleaks-scan.sh');
@@ -57,7 +58,11 @@ function createRepo(t) {
     path.join(repo, 'package.json'),
     `${JSON.stringify({ name: 'scanner-fixture', version: '1.0.0', private: true }, null, 2)}\n`,
   );
-  git(repo, 'add', 'README.md', '.gitignore', 'package.json');
+  writeFileSync(
+    path.join(repo, '.gitleaks-base.toml'),
+    readFileSync(path.join(repoRoot, '.gitleaks-base.toml')),
+  );
+  git(repo, 'add', 'README.md', '.gitignore', 'package.json', '.gitleaks-base.toml');
   git(repo, 'commit', '-q', '-m', 'base');
   return repo;
 }
@@ -288,4 +293,129 @@ scannerTest('full-history mode scans branches that exist only as remote-tracking
   const result = runScanner(repo, ['history', '--all']);
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /leaks found/i);
+});
+
+scannerTest('public mode rejects renamed archive content by signature', (t) => {
+  const repo = createRepo(t);
+  const token = syntheticToken();
+  writeFileSync(
+    path.join(repo, 'innocent.dat'),
+    gzipSync(Buffer.from(`token=${token}\n`)),
+  );
+
+  const result = runScanner(repo, ['public']);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /regardless of filename/i);
+  assert.match(result.output, /innocent\.dat/);
+  assert.ok(!result.output.includes(token), 'scanner output must not expose the token');
+});
+
+scannerTest('public mode rejects prefixed self-extracting archives', (t) => {
+  const repo = createRepo(t);
+  const token = syntheticToken();
+  const payload = path.join(repo, 'secret.txt');
+  const archive = path.join(repo, 'payload.zip');
+  writeFileSync(payload, `token=${token}\n`);
+  execFileSync('zip', ['-q', '-j', archive, payload], { cwd: repo });
+  const prefixed = Buffer.concat([
+    Buffer.alloc(40000, 0x41),
+    readFileSync(archive),
+  ]);
+  rmSync(payload);
+  rmSync(archive);
+  writeFileSync(path.join(repo, 'innocent.dat'), prefixed);
+  assert.ok(prefixed.length > 40000);
+
+  const result = runScanner(repo, ['public']);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /regardless of filename/i);
+  assert.match(result.output, /innocent\.dat/);
+  assert.ok(!result.output.includes(token), 'scanner output must not expose the token');
+});
+
+scannerTest('public mode rejects modified-then-restored compressed secrets', (t) => {
+  const repo = createRepo(t);
+  const token = syntheticToken();
+  const file = path.join(repo, 'innocent.dat');
+  writeFileSync(file, 'clean text\n');
+  commitAll(repo, 'track clean data');
+  const base = git(repo, 'rev-parse', 'HEAD').trim();
+
+  writeFileSync(file, gzipSync(Buffer.from(`token=${token}\n`)));
+  commitAll(repo, 'replace data with compressed secret');
+  writeFileSync(file, 'clean text\n');
+  commitAll(repo, 'restore clean data');
+  const head = git(repo, 'rev-parse', 'HEAD').trim();
+
+  const result = runScanner(repo, ['public', '--base', base, '--head', head]);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /regardless of filename/i);
+  assert.match(result.output, /innocent\.dat/);
+  assert.ok(!result.output.includes(token), 'scanner output must not expose the token');
+});
+
+scannerTest('the trusted scan rejects candidate pinned-policy changes', (t) => {
+  const repo = createRepo(t);
+  const token = syntheticToken();
+  const trusted = readFileSync(path.join(repoRoot, '.gitleaks-base.toml'));
+  const modified = Buffer.concat([trusted, Buffer.from(`\n# token=${token}\n`)]);
+  writeFileSync(path.join(repo, '.gitleaks-base.toml'), modified);
+
+  const untracked = runScanner(repo, ['public']);
+  assert.equal(untracked.status, 1, untracked.output);
+  assert.match(untracked.output, /candidate \.gitleaks-base\.toml differs/i);
+  assert.ok(!untracked.output.includes(token), 'scanner output must not expose the token');
+
+  commitAll(repo, 'modify pinned policy');
+  const committed = runScanner(repo, ['public']);
+  assert.equal(committed.status, 1, committed.output);
+  assert.match(committed.output, /candidate \.gitleaks-base\.toml differs/i);
+  assert.ok(!committed.output.includes(token), 'scanner output must not expose the token');
+});
+
+scannerTest('the trusted scan requires the pinned policy in the candidate tree', (t) => {
+  const repo = createRepo(t);
+  rmSync(path.join(repo, '.gitleaks-base.toml'));
+
+  const result = runScanner(repo, ['public']);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /candidate \.gitleaks-base\.toml is missing/i);
+});
+
+scannerTest('trusted PR ranges reject deletion and rename of the pinned policy', (t) => {
+  for (const mode of ['delete', 'rename']) {
+    const repo = createRepo(t);
+    const base = git(repo, 'rev-parse', 'HEAD').trim();
+    if (mode === 'delete') {
+      rmSync(path.join(repo, '.gitleaks-base.toml'));
+    } else {
+      git(repo, 'mv', '.gitleaks-base.toml', 'renamed-policy.toml');
+    }
+    commitAll(repo, `${mode} pinned policy`);
+    const head = git(repo, 'rev-parse', 'HEAD').trim();
+
+    const result = runScanner(repo, ['public'], { BASE_SHA: base, HEAD_SHA: head });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /removes or renames \.gitleaks-base\.toml/i);
+  }
+});
+
+scannerTest('trusted PR ranges reject policy changes hidden by a later revert', (t) => {
+  const repo = createRepo(t);
+  const base = git(repo, 'rev-parse', 'HEAD').trim();
+  const token = syntheticToken();
+  const trusted = readFileSync(path.join(repoRoot, '.gitleaks-base.toml'));
+  writeFileSync(
+    path.join(repo, '.gitleaks-base.toml'),
+    Buffer.concat([trusted, Buffer.from(`\n# token=${token}\n`)]),
+  );
+  commitAll(repo, 'modify pinned policy');
+  writeFileSync(path.join(repo, '.gitleaks-base.toml'), trusted);
+  commitAll(repo, 'restore pinned policy');
+  const head = git(repo, 'rev-parse', 'HEAD').trim();
+
+  const result = runScanner(repo, ['public'], { BASE_SHA: base, HEAD_SHA: head });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /commit .*\.gitleaks-base\.toml that differs/i);
+  assert.ok(!result.output.includes(token), 'scanner output must not expose the token');
 });

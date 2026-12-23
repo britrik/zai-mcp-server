@@ -1,6 +1,6 @@
 # Official Z.ai MCP servers
 
-Prefer the official servers for new clients using the capabilities listed below (oss-radar #37). Keep existing custom chat and summarization clients available.
+Prefer the official servers for new clients using the capabilities listed below (oss-radar #37). Keep existing custom chat and summarization clients available. In 2.0.0 those custom capabilities use the canonical names `llm_chat` and `llm_summarize`; the old `zai_chat` and `zai_summarize` names remain compatibility aliases, not separate tools.
 
 ## Services and tools
 
@@ -80,9 +80,15 @@ use your client's secure configuration mechanism.
 
 | Custom tool | Official equivalent | Compatibility |
 | --- | --- | --- |
-| `zai_search` | `web_search_prime` | Functional web-search equivalent, not drop-in: tool name, arguments and results differ; custom search describes semantic indexed search. |
-| `zai_chat` | Not covered | No generic text-chat tool in these official MCP servers. |
-| `zai_summarize` | Not covered | No arbitrary-text summarization tool; `webReader` retrieves pages rather than replacing summarization. |
+| `llm_chat` (canonical; `zai_chat` compatibility alias) | Not covered | No generic text-chat tool in these official MCP servers. |
+| `llm_summarize` (canonical; `zai_summarize` compatibility alias) | Not covered | No arbitrary-text summarization tool; `webReader` retrieves pages rather than replacing summarization. |
+| `zai_search` | `web_search_prime` | Retired in 2.0.0. The old functional comparison was not drop-in: tool name, arguments and results differ. |
+
+`llm_chat` and `llm_summarize` are the only names advertised by 2.0.0.
+`zai_chat` and `zai_summarize` are accepted compatibility aliases while
+`LLM_ENABLE_ZAI_TOOL_ALIASES` is not exactly `false`; they are not separate
+canonical tools. `zai_search` is always retired and
+`ZAI_DISABLE_CUSTOM_SEARCH` cannot restore it.
 
 ## Migrating a public search client
 
@@ -161,13 +167,29 @@ Review the reported states before rollout.
 
 1. Inventory client configurations, hub registrations and scheduled jobs. Record each owner, tool name and last verified use. Exclude credentials, request bodies and private query text. An empty local inventory cannot establish that a hosted endpoint is unused.
 2. For public search, migrate the argument from `query` to `search_query` and check result parsing against a saved public fixture. Confirm that no private-index workflow depends on the old behavior. Never route private material to a public search provider.
-3. Keep `zai_chat` and `zai_summarize` available until each consumer has a tested replacement or its owner confirms retirement. Web Reader retrieves pages. It cannot replace arbitrary-text summarization.
+3. Keep `llm_chat` and `llm_summarize` available, including the
+   `zai_chat`/`zai_summarize` compatibility aliases for existing clients,
+   until each consumer has a tested replacement or its owner confirms
+   retirement. Web Reader retrieves pages. It cannot replace arbitrary-text
+   summarization.
 4. Retain the custom endpoint and its existing authentication settings. Keep a rollback copy of each client configuration in its original secure store. Restore it if a client loses required functionality. Restoring a client cannot fix the upstream 404.
-5. Obtain separate approval before changing the deployed service. A staged retirement can hide search by setting `ZAI_DISABLE_CUSTOM_SEARCH=true` and restarting the service. Revert the flag and restart to restore discovery. Retire the endpoint only after the owner inventory and usage review show no remaining dependencies.
+5. Obtain separate approval before changing the deployed service. On a 1.x
+   staging deployment only, `ZAI_DISABLE_CUSTOM_SEARCH=true` can hide search
+   and a restart applies the flag; reverting the flag and restarting restores
+   1.x discovery. The flag has no effect in 2.0.0, where `zai_search` is
+   always retired and returns fixed migration guidance. Retire the endpoint
+   only after the owner inventory and usage review show no remaining
+   dependencies.
 
 The custom Netlify endpoint uses its own `MCP_AUTH_TOKEN`. Official remote services use separate Coding Plan credentials. Never reuse one token for the other.
 
-## Search comparison worksheet
+## Pre-2.0 search comparison worksheet (historical evidence)
+
+This worksheet is retained as **pre-2.0 evidence only**. It describes the
+retired 1.x `zai_search` implementation and cannot be run against 2.0.0,
+where `zai_search` is always retired. Do not treat the historical procedure or
+fictional example as current behavior or as a completed relevance
+comparison.
 
 Use a clean client session with no project context. Confirm both tools are
 available and the plan allows the trial before spending credits. Use only

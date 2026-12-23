@@ -31,4 +31,17 @@ jobs:
       - name: Install pinned Gitleaks for offline scanner tests
         run: bash scripts/gitleaks-scan.sh install
 
-      - run: npm test
+      - run: node --test
+
+      - name: Build and test the Netlify function artifact
+        if: matrix.node == 24
+        run: |
+          test -x node_modules/.bin/netlify
+          npm_cache="$(npm config get cache)"
+          mkdir -p .cache/netlify-home
+          env -i PATH="$PATH" HOME="$PWD/.cache/netlify-home" npm_config_cache="$npm_cache" \
+            NETLIFY_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 CI=1 npm_config_update_notifier=false \
+            ./node_modules/.bin/netlify build --offline
+          env -i PATH="$PATH" HOME="$PWD/.cache/netlify-home" npm_config_cache="$npm_cache" \
+            NETLIFY_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 CI=1 npm_config_update_notifier=false \
+            NETLIFY_BUILD_DIR="$PWD/.netlify" node --test netlify-artifact.test.js
