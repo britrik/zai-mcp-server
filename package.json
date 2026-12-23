@@ -1,11 +1,17 @@
 {
-  "name": "zai-mcp-server",
-  "version": "1.0.0",
-  "description": "MCP server for z.ai API integration, deployable to Netlify",
+  "name": "private-model-gateway",
+  "version": "2.0.0",
+  "description": "MCP server for Z.ai and custom OpenAI-compatible chat and summarization, deployable to Netlify",
   "main": "index.js",
   "type": "module",
   "files": [
     "index.js",
+    "errors.js",
+    "metadata.cjs",
+    "config.js",
+    "providers.js",
+    "upstream.js",
+    "tools.js",
     "official-config.js",
     "check-official.js",
     "netlify/functions/mcp.js",
@@ -16,10 +22,7 @@
   ],
   "scripts": {
     "start": "node index.js",
-    "dev": "node index.js",
-    "test": "node --test",
-    "test:consumer": "node --test consumer-install.test.js",
-    "scan:public": "bash scripts/gitleaks-scan.sh public"
+    "dev": "node index.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -30,7 +33,21 @@
   "engines": {
     "node": ">=18.14.1"
   },
-  "keywords": ["mcp", "z.ai", "ai", "assistant", "netlify"],
+  "keywords": [
+    "mcp",
+    "z.ai",
+    "glm",
+    "openai-compatible",
+    "chat",
+    "summarization",
+    "multi-provider",
+    "ai",
+    "assistant",
+    "netlify"
+  ],
   "author": "Richard Hewitt",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "netlify-cli": "27.31.0"
+  }
 }

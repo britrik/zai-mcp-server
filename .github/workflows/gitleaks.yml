@@ -1,14 +1,13 @@
-# Temporary adoption workflow for the CI-safety prerequisite.
+# Secret scanning with a pinned, checksum-verified Gitleaks binary.
 #
-# The first PR must report the required gitleaks / Secret scan check before
-# main contains a pull_request_target gate. The pull_request path below runs
-# only for that adoption rollout. The follow-up commit on
-# chore/ci-safety-prerequisite removes this path and leaves the trusted
-# pull_request_target workflow in .agents/gitleaks-final.yml.
+# This is the steady-state workflow after the one-time adoption PR. It runs
+# from the base revision for pull_request_target, so a PR cannot replace the
+# scanner, its scripts, or its rules. The PR head is checked out only as data.
+# The adoption PR used a temporary pull_request bootstrap path; that path was
+# removed immediately after the first merge.
 name: Secret scan
 
 on:
-  pull_request:
   pull_request_target:
   push:
     branches: [main]
@@ -20,8 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: gitleaks-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
+  group: gitleaks-${{ github.event_name }}-${{ github.event_name == 'pull_request_target' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 jobs:
   gitleaks:
@@ -29,29 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check out the adoption pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Node for the adoption scan
-        if: github.event_name == 'pull_request'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Run the adoption scan
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GITLEAKS_CACHE_DIR: ${{ runner.temp }}/gitleaks-bootstrap-cache
-        run: bash scripts/gitleaks-scan.sh public
-
       - name: Check out the trusted revision
-        if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.sha }}
@@ -67,13 +44,12 @@ jobs:
           path: pr
           fetch-depth: 0
           persist-credentials: false
-          # This head is data only: trusted base scripts never execute PR code
-          # or lifecycle scripts from this checkout.
+          # The checkout action blocks fork PR refs by default. This head is
+          # data only: trusted base scripts never execute PR code or lifecycle
+          # scripts from this checkout.
           allow-unsafe-pr-checkout: true
 
-      - name: Set up Node for trusted scans
-        if: github.event_name != 'pull_request'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 

@@ -113,7 +113,7 @@ if { [ -n "$cli_base" ] && [ -z "$cli_head" ]; } || { [ -z "$cli_base" ] && [ -n
   fail "--base and --head must be supplied together"
 fi
 
-require_tools git curl sha256sum tar mktemp find sort sed cat chmod mkdir rm mv cp realpath dirname
+require_tools git curl sha256sum tar mktemp find sort sed cat chmod mkdir rm mv cp realpath dirname cmp
 if [ "$mode" = "public" ]; then
   require_tools npm
 fi
@@ -334,6 +334,43 @@ else
   fi
 fi
 
+check_pinned_policy_history() {
+  local trusted_policy="$tmp_dir/.gitleaks-base.toml"
+  if [ ! -f "$trusted_policy" ]; then
+    return 0
+  fi
+
+  # A pull-request range must not rewrite the pinned policy. Other ranges use
+  # the candidate working-tree comparison in scan_public_tree, so legitimate
+  # policy updates are not compared against newer trusted history.
+  if [ "$range_all" = true ]; then
+    return 0
+  fi
+  if [ -z "$cli_base$cli_head" ] && { [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ]; }; then
+    return 0
+  fi
+
+  local commits commit
+  commits="$(git rev-list "${range_base}..${range_head}" 2>/dev/null)" \
+    || fail "cannot enumerate pinned-policy history"
+
+  local base_has_policy=false
+  if git cat-file -e "${range_base}:.gitleaks-base.toml" 2>/dev/null; then
+    base_has_policy=true
+  fi
+
+  for commit in $commits; do
+    if git cat-file -e "${commit}:.gitleaks-base.toml" 2>/dev/null; then
+      if ! git cat-file blob "${commit}:.gitleaks-base.toml" 2>/dev/null \
+        | cmp -s - "$trusted_policy"; then
+        fail "commit ${commit} contains a .gitleaks-base.toml that differs from the trusted pinned ruleset"
+      fi
+    elif [ "$base_has_policy" = true ]; then
+      fail "commit ${commit} removes or renames .gitleaks-base.toml from the trusted pinned ruleset"
+    fi
+  done
+}
+
 scan_git_history() {
   local scan_repo="$tmp_dir/scan.git"
   git clone -q --mirror "$repo_root" "$scan_repo" || fail "cannot create mirrored scan repository"
@@ -392,6 +429,17 @@ scan_public_tree() {
   local stage_dir="$tmp_dir/staging"
   local package_dir="$tmp_dir/package"
   mkdir -p "$stage_dir" "$package_dir"
+
+  # The trusted pull_request_target scanner must not accept a candidate policy
+  # that differs from the pinned copy. Compare before staging overwrites it.
+  if [ -f "$tmp_dir/.gitleaks-base.toml" ]; then
+    if [ ! -f .gitleaks-base.toml ]; then
+      fail "candidate .gitleaks-base.toml is missing; the pinned policy is required"
+    fi
+    if ! cmp -s .gitleaks-base.toml "$tmp_dir/.gitleaks-base.toml"; then
+      fail "candidate .gitleaks-base.toml differs from the trusted pinned ruleset"
+    fi
+  fi
 
   local candidate_list="$tmp_dir/candidates.z"
   local existing_list="$tmp_dir/existing-candidates.z"
@@ -454,6 +502,7 @@ if [ "$mode" = "public" ]; then
   scan_archive_paths
 fi
 
+check_pinned_policy_history
 scan_git_history
 scan_lockfile_history
 if [ "$mode" = "public" ]; then

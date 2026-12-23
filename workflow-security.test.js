@@ -9,6 +9,8 @@ const readWorkflow = (name) => readFileSync(path.join(repoRoot, '.github', 'work
 
 const testWorkflow = readWorkflow('test.yml');
 const gitleaksWorkflow = readWorkflow('gitleaks.yml');
+const packageJson = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+const packageLock = JSON.parse(readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8'));
 
 test('required PR check names stay stable', () => {
   assert.match(testWorkflow, /^jobs:\n  test:\n/m);
@@ -34,4 +36,29 @@ test('the security check uses the trusted pull_request_target boundary', () => {
   assert.match(gitleaksWorkflow, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.match(gitleaksWorkflow, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(gitleaksWorkflow, /bash \.\.\/trusted\/scripts\/gitleaks-scan\.sh public/);
+});
+
+test('the Node 24 test leg builds and tests the Netlify artifact', () => {
+  assert.match(testWorkflow, /if: matrix\.node == 24/);
+  assert.match(testWorkflow, /netlify build --offline/);
+  assert.match(
+    testWorkflow,
+    /NETLIFY_BUILD_DIR="\$PWD\/\.netlify" node --test netlify-artifact\.test\.js/,
+  );
+});
+
+test('the required Netlify artifact gate uses the committed CLI lock graph', () => {
+  assert.equal(packageJson.devDependencies['netlify-cli'], '27.31.0');
+  assert.equal(packageLock.packages[''].devDependencies['netlify-cli'], '27.31.0');
+  assert.equal(packageLock.packages['node_modules/netlify-cli'].version, '27.31.0');
+  assert.match(testWorkflow, /\.\/node_modules\/\.bin\/netlify build --offline/);
+  assert.doesNotMatch(testWorkflow, /npm exec[^\n]*netlify-cli/);
+});
+
+test('the offline Netlify gate disables telemetry and update checks', () => {
+  const buildBlock = testWorkflow.split('env -i ')[1] ?? '';
+  assert.match(buildBlock, /NETLIFY_TELEMETRY_DISABLED=1/);
+  assert.match(buildBlock, /DO_NOT_TRACK=1/);
+  assert.match(buildBlock, /CI=1/);
+  assert.match(buildBlock, /npm_config_update_notifier=false/);
 });
